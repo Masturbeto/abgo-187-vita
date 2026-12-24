@@ -1,0 +1,71 @@
+diff --git a/source/custom_shaders.c b/source/custom_shaders.c
+index 7e7bc2f..7145fb5 100644
+--- a/source/custom_shaders.c
++++ b/source/custom_shaders.c
+@@ -56,6 +56,21 @@ char vgl_file_cache_path[256];
+ 		ptr += 4; \
+ 	}
+ 
++/* abgo-vita: SceGxmVertexAttribute.offset is 16 bits. With all attributes in
++ * one VBO the absolute buffer offset was stored there and got truncated past
++ * 64 KB (meshes deep inside big shared VBOs exploded into spikes). Move the
++ * lowest active attribute offset into the stream address instead. */
++static inline __attribute__((always_inline)) uint32_t vgl_packed_base_impl(int attr_num, const uint8_t *attr_map) {
++	uint32_t base = 0xFFFFFFFF;
++	for (int k = 0; k < attr_num; k++) {
++		uint8_t a = attr_map[k];
++		if ((cur_vao->vertex_attrib_state & (1 << a)) && cur_vao->vertex_attrib_offsets[a] < base)
++			base = cur_vao->vertex_attrib_offsets[a];
++	}
++	return base == 0xFFFFFFFF ? 0 : base;
++}
++#define vgl_packed_base(p) vgl_packed_base_impl((p)->attr_num, (const uint8_t *)(p)->attr_map)
++
+ #define disable_draw_attrib(i) \
+ 	orig_stride[i] = streams[i].stride; \
+ 	orig_fmt[i] = attributes[i].format; \
+@@ -124,7 +139,7 @@ char vgl_file_cache_path[256];
+ 
+ #define handle_packed_vbo_attrib() \
+ 	if (cur_vao->vertex_attrib_state & (1 << attr_idx)) { \
+-		attributes[i].offset = cur_vao->vertex_attrib_offsets[attr_idx]; \
++		attributes[i].offset = cur_vao->vertex_attrib_offsets[attr_idx] - vgl_packed_base(p); \
+ 	} else { \
+ 		disable_draw_attrib(i) \
+ 	}	
+@@ -459,7 +474,7 @@ static inline __attribute__((always_inline)) void vertex_layout_setup_ptrs(progr
+ 	if (is_packed) {
+ 		uint32_t stride = cur_vao->vertex_stream_config[first_attr_idx].stride;
+ 		if (target_vbo) {
+-			ptrs[0] = (uint8_t *)target_vbo->ptr + first * stride;
++			ptrs[0] = (uint8_t *)target_vbo->ptr + vgl_packed_base(p) + first * stride;
+ 			target_vbo->last_frame = vgl_framecount;
+ 		} else {
+ 			uint32_t size = packed_count * stride;
+@@ -1004,7 +1019,7 @@ void _glMultiDrawArrays_CustomShadersIMPL(SceGxmPrimitiveType gxm_p, uint16_t *i
+ 	// Gathering real attribute data pointers
+ 	if (is_packed) {
+ 		if (target_vbo) {
+-			ptrs[0] = (void *)target_vbo->ptr + lowest * streams[0].stride;
++			ptrs[0] = (void *)target_vbo->ptr + vgl_packed_base(p) + lowest * streams[0].stride;
+ 			target_vbo->last_frame = vgl_framecount;
+ 			for (int i = 0; i < p->attr_num; i++) {
+ 				uint8_t attr_idx = p->attr_map[i];
+@@ -1268,7 +1283,7 @@ GLboolean _glDrawArrays_CustomShadersIMPL(GLint first, GLsizei count, GLboolean
+ 	// Gathering real attribute data pointers
+ 	if (is_packed) {
+ 		if (target_vbo) {
+-			ptrs[0] = (void *)target_vbo->ptr + first * streams[0].stride;
++			ptrs[0] = (void *)target_vbo->ptr + vgl_packed_base(p) + first * streams[0].stride;
+ 			target_vbo->last_frame = vgl_framecount;
+ 			for (int i = 0; i < p->attr_num; i++) {
+ 				uint8_t attr_idx = p->attr_map[i];
+@@ -1614,7 +1629,7 @@ GLboolean _glDrawElements_CustomShadersIMPL(uint16_t *idx_buf, GLsizei count, ui
+ 	// Gathering real attribute data pointers
+ 	if (is_packed) {
+ 		if (target_vbo) {
+-			ptrs[0] = (void *)target_vbo->ptr;
++			ptrs[0] = (void *)target_vbo->ptr + vgl_packed_base(p);
+ 			target_vbo->last_frame = vgl_framecount;
+ 			for (int i = 0; i < p->attr_num; i++) {
+ 				uint8_t attr_idx = p->attr_map[i];

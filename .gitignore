@@ -1,0 +1,23 @@
+# archivos del juego
+*.apk
+*.so
+*.pak*
+*.mp3
+*.wav
+game/
+assets/
+
+# compilacion
+build/
+*.o
+*.a
+*.d
+*.elf
+*.velf
+*.vpk
+
+*.log
+*.psp2dmp*
+__pycache__/
+*.obb
+*.save
