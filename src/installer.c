@@ -99,6 +99,12 @@ static int find_apk(char *out, size_t n) {
 		}
 		sceIoDclose(d);
 	}
+	/* copied or unzipped one folder too high or too deep */
+	static const char *const alt[] = { "ux0:data/abgo187.apk", DATA_PATH "/abgo187/abgo187.apk" };
+	for (int i = 0; i < 2; i++) {
+		snprintf(out, n, "%s", alt[i]);
+		if (file_exists(out)) return 0;
+	}
 	/* personal builds may carry the APK inside the VPK */
 	snprintf(out, n, "app0:game/original.apk");
 	return file_exists(out) ? 0 : -1;
