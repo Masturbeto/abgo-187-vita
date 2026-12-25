@@ -193,14 +193,15 @@ static int zip_extract(SceUID fd, const zentry *e, const char *dst) {
 		if (inflateInit2(&z, -MAX_WBITS) != Z_OK) { sceIoClose(out); return -1; }
 		int zr = Z_OK;
 		while (zr != Z_STREAM_END && !rc) {
-			if (!z.avail_in) {
-				if (!left) { rc = -1; break; }
+			/* with all the input read, inflate may still have output to give */
+			if (!z.avail_in && left) {
 				int n = sceIoRead(fd, in, left < CHUNK ? left : CHUNK);
 				if (n <= 0) { rc = -1; break; }
 				left -= n; z.next_in = in; z.avail_in = n;
 			}
 			z.next_out = ob; z.avail_out = CHUNK;
 			zr = inflate(&z, Z_NO_FLUSH);
+			if (zr == Z_BUF_ERROR && (z.avail_in || left)) zr = Z_OK;   /* needs more input */
 			if (zr != Z_OK && zr != Z_STREAM_END) { rc = -1; break; }
 			int got = CHUNK - z.avail_out;
 			if (got && sceIoWrite(out, ob, got) != got) rc = -2;
